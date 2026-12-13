@@ -4,6 +4,10 @@ This project is part of the Break Through Tech AI Studio program and was complet
 
 HABs can harm marine ecosystems, human health, aquaculture, fisheries, and coastal economies. A useful forecasting system could eventually support insurance and financial risk tools for organizations that depend on coastal and marine resources. The current repository contains an in-progress research pipeline rather than a production forecasting system.
 
+The baseline models use ocean conditions on the selected observation date. Evaluating them on later years tests how well they classify new observations. Establishing advance warning would also require a forecast lead time and inputs available before that cutoff.
+
+See [Documentation.md](Documentation.md) for the data preparation steps, exploratory figures, sampling rules and validation periods.
+
 ## Team Members
 
 | Name | GitHub Handle | Contribution |
@@ -21,7 +25,9 @@ HABs can harm marine ecosystems, human health, aquaculture, fisheries, and coast
 - Built a balanced 764-record model dataset containing 382 observed HAB events and 382 matched synthetic non-events.
 - Corrected the original time imbalance so all five leave-future-out cross-validation folds contained both classes.
 - Compared logistic regression and Random Forest models with ocean-only and ocean-plus-season feature sets.
-- Found that the current features produce near-random preliminary performance, showing that additional environmental predictors and a stronger non-event definition are needed.
+- Random Forest with temperature and salinity had the highest mean accuracy (45.6%). Adding month did not improve accuracy for either model.
+- Tested temperature and salinity anomalies in a separate comparison. Both models had slightly lower F1 scores with anomalies.
+- Prepared regional interactions and historical nutrient features for further evaluation.
 
 ## Project Overview
 
@@ -58,7 +64,7 @@ The current model uses:
 - `thetao`: sea-water potential temperature
 - `so`: sea-water salinity
 
-The notebook also explores Copernicus biogeochemical variables, including oxygen, net primary production, pH, dissolved inorganic carbon, alkalinity, iron, nitrate, phosphate, and silicate. These exploratory variables are not included in the model comparison reported below because their available time period and matched sample are currently limited.
+The notebook also explores Copernicus biogeochemical variables, including oxygen, net primary production, pH, dissolved inorganic carbon, alkalinity, iron, nitrate, phosphate, and silicate. The notebook’s analysis and forecast products have limited historical overlap. A separate reanalysis script adds historical nitrate, phosphate and silicate features. The baseline results below use only the six physics features, with or without calendar month.
 
 ## Data Preparation and Exploration
 
@@ -90,9 +96,15 @@ The following six predictors are calculated over the selected ocean grid cells:
 
 The valid-cell counts, matched Copernicus date, date difference, buffer size, and surface depth are retained as quality-control metadata.
 
+### Additional features
+
+- **Seasonality.** The sine and cosine of month capture the annual cycle, keeping December and January close together.
+- **Regional interactions.** [The regional feature script](regional_feature_engineering.py) combines ocean measurements with country and ocean basin indicators so that a model can estimate different relationships across regions.
+- **Nutrients.** [The nutrient extraction script](scripts/extract_bgc_features.py) calculates 7-day and 30-day means and changes over 14, 30 and 60 days for nitrate, phosphate and silicate. Each window ends the day before the observation.
+
 ### Synthetic Non-Events
 
-HAEDAT documents reported blooms but does not confirm where blooms did not occur. To create a comparison class, the project generates synthetic non-events at the same locations and in the same calendar months as observed events, using nearby years outside the defined HAEDAT spatiotemporal exclusion window.
+HAEDAT documents reported blooms but does not confirm where blooms did not occur. To create a comparison class, the project generates synthetic non-events at the same locations and in the same calendar months as observed events, using years within two years of each report. The [sampling settings](data/processed/hab_model_dataset_methodology.json) specify a minimum gap of 45 days from the paired event and exclude candidates within 150 km and 30 days of a reported event.
 
 These records are labeled `target = 0`, while observed HAEDAT events are labeled `target = 1`. They should be interpreted as **assumed non-events**, not confirmed absences. An unreported bloom may still have occurred on a synthetic date. This label uncertainty is one of the project's main limitations.
 
@@ -118,7 +130,7 @@ A dummy-classifier notebook is also included as a basic reference baseline.
 
 ### Leave-Future-Out Validation
 
-Model performance is estimated with five expanding leave-future-out folds. Each model is trained on earlier observations and evaluated on a later period. This prevents future observations from being used to predict the past and provides a more realistic estimate of forecasting performance than a random split.
+Model performance is estimated with five expanding leave-future-out folds. Each model is trained on earlier observations and evaluated on a later period. A 30-day gap separates training and validation. The [fold summary](data/processed/lfo_cross_validation_summary.csv) lists date ranges and class counts for each period.
 
 The first model dataset placed many synthetic non-events in older years and observed HAB events in newer years. Several folds therefore contained only one class. The synthetic non-event procedure was revised to match the classes more closely across years and seasons. After the revision, all five folds contained both observed events and synthetic non-events.
 
@@ -126,7 +138,7 @@ The final unseen validation set should remain separate from model selection and 
 
 ## Results and Key Findings
 
-Mean performance across the five leave-future-out folds is shown below.
+The table reports [mean scores across five leave-future-out folds](data/processed/seasonal_random_forest_model_comparison.csv).
 
 | Model | Accuracy | Precision | Recall | F1 | Average Precision |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -135,16 +147,22 @@ Mean performance across the five leave-future-out folds is shown below.
 | Random Forest, ocean only | 0.456 | 0.451 | 0.460 | 0.449 | 0.483 |
 | Random Forest, ocean plus season | 0.455 | 0.453 | 0.462 | 0.452 | 0.478 |
 
-The corrected dataset produced a more trustworthy evaluation because all folds were usable and both classes appeared across the full time range. However, none of the tested configurations performed reliably above a simple chance-level benchmark on this balanced dataset.
+All five validation periods contained both classes, but none of the four configurations reached 50% mean accuracy. Adding month raised logistic regression recall from 52.7% to 54.3% while reducing accuracy from 44.9% to 43.3%. Because each pair already shares a calendar month, this comparison measures the additional value of month after matching.
 
-The results suggest that:
+### Climatology comparison
 
-- Temperature and salinity alone do not contain enough information to separate the current event and synthetic non-event classes.
-- Adding calendar-season features did not materially improve performance.
-- Random Forest did not provide a meaningful improvement over logistic regression.
-- Better pseudo-absence validation and additional environmental features are more important than testing increasingly complex algorithms at this stage.
+The team also tested whether deviations from historical temperature and salinity improved classification. The December 8 final presentation reported these F1 scores for a separate run.
+
+| Model | Ocean only | Ocean plus anomalies | Change in F1 |
+| --- | ---: | ---: | ---: |
+| Logistic regression | 0.398 | 0.392 | −0.006 |
+| Random Forest | 0.510 | 0.495 | −0.015 |
+
+Neither model improved in this run. Compare each row against its own ocean-only score because the baseline scores differ from the five-fold table above.
 
 ## Repository Structure
+
+Selected project files and directories follow.
 
 ```text
 .
@@ -167,6 +185,9 @@ The results suggest that:
 │   ├── Task3.ipynb
 │   ├── dummy_classifier.ipynb
 │   └── example.ipynb
+├── scripts/
+│   └── extract_bgc_features.py
+├── regional_feature_engineering.py
 ├── requirements.txt
 └── README.md
 ```
@@ -237,7 +258,7 @@ Start with the existing processed files when working on EDA or modeling. Do not 
 Recommended workflow:
 
 1. Review `notebooks/OSU1A.ipynb` for HAEDAT cleaning, EDA, and environmental feature development.
-2. Use the processed files under `data/processed/` for repeatable model experiments.
+2. Start with [the paired dataset](data/processed/hab_model_dataset_initial.csv) and [fold assignments](data/processed/lfo_cross_validation_assignments.csv) for the 764-row experiment. See the [file guide](Documentation.md#modeling-files) before using older split files.
 3. Review `notebooks/SplitData.ipynb` and `notebooks/SeasonalFeatures.ipynb` for data-splitting and seasonal-feature work.
 4. Use `notebooks/dummy_classifier.ipynb` and the model-development sections for baseline comparisons.
 5. Save small processed outputs and evaluation summaries through the team's GitHub workflow rather than relying on temporary Colab storage.
@@ -248,14 +269,15 @@ Recommended workflow:
 - Synthetic non-events are assumed absences and may include unreported HAB events.
 - The current 764-record model dataset is small relative to the global scope of the project.
 - Temperature, salinity, and simple seasonal features do not capture all biological and physical conditions that contribute to HAB formation.
-- The Copernicus biogeochemical products have a shorter usable time period than the physics reanalysis, which limits matched historical samples.
+- The notebook’s biogeochemistry products cover a shorter period than the nutrient reanalysis. Missing nutrient windows can change which observations are available for comparison.
 - Preliminary cross-validation performance is not strong enough for operational risk decisions.
 - A final untouched validation evaluation and additional bias checks are still required.
 
 ## Next Steps
 
 - Confirm a scientifically defensible definition of non-events with the Challenge Advisor.
-- Add biologically relevant predictors such as nutrients, oxygen, pH, primary productivity, currents, and other coastal conditions where coverage permits.
+- Compare nutrient and regional features with the physics baseline on the same eligible rows and folds.
+- Test advance prediction using only information available before a defined forecast cutoff.
 - Increase the number and geographic diversity of paired observations without reintroducing time imbalance.
 - Evaluate gradient-boosted trees and other models after improving the feature and label quality.
 - Tune models only inside the leave-future-out training folds.
