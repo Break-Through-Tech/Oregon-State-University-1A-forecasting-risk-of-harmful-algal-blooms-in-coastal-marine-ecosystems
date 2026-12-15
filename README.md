@@ -17,9 +17,7 @@ HABs can harm marine ecosystems, human health, aquaculture, fisheries, and coast
 
 - Cleaned and explored 14,101 HAEDAT records from 106 countries and corrected missing or invalid spatial and temporal values needed for Copernicus matching.
 - Identified 9,700 events with usable locations and dates within the available Copernicus physics period.
-- Calculated the mean, 95th percentile, and variance of surface temperature and salinity around HAB locations.
 - Built a balanced 764-record model dataset containing 382 observed HAB events and 382 matched synthetic non-events.
-- Corrected the original time imbalance so all five leave-future-out cross-validation folds contained both classes.
 - Compared logistic regression and Random Forest models with ocean-only and ocean-plus-season feature sets.
 - Found that the current features produce near-random preliminary performance, showing that additional environmental predictors and a stronger non-event definition are needed.
 
@@ -124,6 +122,10 @@ The first model dataset placed many synthetic non-events in older years and obse
 
 The final unseen validation set should remain separate from model selection and tuning. Results below are cross-validation results, not final production or holdout-test performance.
 
+## Code Highlights
+
+The main exploration code lies within OSU1A.ipynb, while the regional features are in regional_feature_engineering.py. Seasonal features are in SeasonalFeatures.ipynb. The data lies within the data folder, with the raw data in the raw folder and processed data in the processed folder. Files of note in the processed folder is hab_train and validation. There are also the synthetic non-events and logistic regression/random forest matching.
+
 ## Results and Key Findings
 
 Mean performance across the five leave-future-out folds is shown below.
@@ -143,6 +145,9 @@ The results suggest that:
 - Adding calendar-season features did not materially improve performance.
 - Random Forest did not provide a meaningful improvement over logistic regression.
 - Better pseudo-absence validation and additional environmental features are more important than testing increasingly complex algorithms at this stage.
+
+## Discussion and Reflection
+Our team was able to create logistic regression and random forest models to predict HAB events. However, temperature and salinity alone are not enough. We learned the importance of conducting EDA and feature engineering early on to avoid wasting time. In the future, we plan to integrate biogeochemistry features into our model in hopes of improving our model's accuracy and focus on a particular region first (ex. Europe). We also plan to implement suggestions we received from our final presentation, such as lag correlation.
 
 ## Repository Structure
 
